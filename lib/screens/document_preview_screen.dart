@@ -1,4 +1,11 @@
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:flutter_file_dialog/flutter_file_dialog.dart';
+import 'package:share_plus/share_plus.dart';
 import '../constants/app_theme.dart';
 import '../models/video_result.dart';
 
@@ -18,6 +25,15 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   bool _isFinalized = false;
   String _selectedDocumentType = 'Rental Agreement';
 
+  // Editable fields prefilled from extracted entities
+  late final TextEditingController _dateCtrl;
+  late final TextEditingController _personCtrl;
+  late final TextEditingController _locationCtrl;
+  late final TextEditingController _purposeCtrl;
+  late final TextEditingController _amountCtrl;
+  late final TextEditingController _phoneCtrl;
+  late final TextEditingController _emailCtrl;
+
   final List<String> _documentTypes = [
     'Rental Agreement',
     'Non-Disclosure Agreement (NDA)',
@@ -28,228 +44,165 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _dateCtrl = TextEditingController(text: _getExtractedValue('DATE', ''));
+    _personCtrl = TextEditingController(text: _getExtractedValue('PERSON', ''));
+    _locationCtrl = TextEditingController(text: _getExtractedValue('LOCATION', ''));
+    _purposeCtrl = TextEditingController(text: _getExtractedValue('EVENT', ''));
+    _amountCtrl = TextEditingController(text: _getExtractedValue('MONEY', ''));
+    _phoneCtrl = TextEditingController(text: _getExtractedValue('PHONE', ''));
+    _emailCtrl = TextEditingController(text: _getExtractedValue('EMAIL', ''));
+  }
+
+  @override
+  void dispose() {
+    _dateCtrl.dispose();
+    _personCtrl.dispose();
+    _locationCtrl.dispose();
+    _purposeCtrl.dispose();
+    _amountCtrl.dispose();
+    _phoneCtrl.dispose();
+    _emailCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Top Bar
-            Container(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(
-                      Icons.arrow_back_ios,
+      appBar: AppBar(
+        elevation: 0,
+        backgroundColor: AppTheme.backgroundColor,
+        leading: IconButton(
+          onPressed: () => Navigator.of(context).pop(),
+          icon: Icon(Icons.arrow_back_ios, color: AppTheme.primaryTextColor),
+        ),
+        centerTitle: true,
+        title: Text(
+          'Document Preview',
+          style: AppTheme.headlineMedium.copyWith(
+            color: AppTheme.primaryTextColor,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!_isFinalized) ...[
+                  Text(
+                    'Document Type',
+                    style: AppTheme.titleLarge.copyWith(
                       color: AppTheme.primaryTextColor,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  Expanded(
-                    child: Text(
-                      'Document Preview',
-                      style: AppTheme.headlineMedium.copyWith(
-                        color: AppTheme.primaryTextColor,
-                        fontWeight: FontWeight.w600,
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: _selectedDocumentType,
+                    decoration: AppTheme.inputDecoration.copyWith(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
                       ),
-                      textAlign: TextAlign.center,
                     ),
+                    items: _documentTypes.map((type) {
+                      return DropdownMenuItem(
+                        value: type,
+                        child: Text(type),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() {
+                          _selectedDocumentType = value;
+                        });
+                      }
+                    },
                   ),
-                  const SizedBox(width: 48), // Balance the back button
+                  const SizedBox(height: 24),
+                  _buildEditableFields(),
+                  const SizedBox(height: 24),
                 ],
-              ),
-            ),
-            
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Document Type Selector
-                    if (!_isFinalized) ...[
-                      Text(
-                        'Document Type',
-                        style: AppTheme.titleLarge.copyWith(
-                          color: AppTheme.primaryTextColor,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      
-                      const SizedBox(height: 12),
-                      
-                      DropdownButtonFormField<String>(
-                        value: _selectedDocumentType,
-                        decoration: AppTheme.inputDecoration.copyWith(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                        ),
-                        items: _documentTypes.map((type) {
-                          return DropdownMenuItem(
-                            value: type,
-                            child: Text(type),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() {
-                              _selectedDocumentType = value;
-                            });
-                          }
-                        },
-                      ),
-                      
-                      const SizedBox(height: 24),
-                    ],
-                    
-                    // Document Preview
-                    Expanded(
-                      child: Container(
+                Container(
+                  width: double.infinity,
+                  decoration: AppTheme.cardDecoration,
+                  child: Column(
+                    children: [
+                      Container(
                         width: double.infinity,
-                        decoration: AppTheme.cardDecoration,
-                        child: Column(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryColor.withValues(alpha: 0.05),
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                        ),
+                        child: Row(
                           children: [
-                            // Document Header
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(20),
-                              decoration: BoxDecoration(
-                                color: AppTheme.primaryColor.withValues(alpha: 0.05),
-                                borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                              ),
-                              child: Row(
+                            Icon(
+                              Icons.description_rounded,
+                              color: AppTheme.primaryColor,
+                              size: 24,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(
-                                    Icons.description_rounded,
-                                    color: AppTheme.primaryColor,
-                                    size: 24,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          _selectedDocumentType,
-                                          style: AppTheme.titleLarge.copyWith(
-                                            color: AppTheme.primaryTextColor,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        Text(
-                                          'Generated from video analysis',
-                                          style: AppTheme.bodySmall.copyWith(
-                                            color: AppTheme.secondaryTextColor,
-                                          ),
-                                        ),
-                                      ],
+                                  Text(
+                                    _selectedDocumentType,
+                                    style: AppTheme.titleLarge.copyWith(
+                                      color: AppTheme.primaryTextColor,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  if (_isFinalized)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.successColor,
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Text(
-                                        'FINALIZED',
-                                        style: AppTheme.labelSmall.copyWith(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
+                                  Text(
+                                    'Generated from video analysis',
+                                    style: AppTheme.bodySmall.copyWith(
+                                      color: AppTheme.secondaryTextColor,
                                     ),
+                                  ),
                                 ],
                               ),
                             ),
-                            
-                            // Document Content
-                            Expanded(
-                              child: SingleChildScrollView(
-                                padding: const EdgeInsets.all(20),
-                                child: _buildDocumentContent(),
+                            if (_isFinalized)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.successColor,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  'FINALIZED',
+                                  style: AppTheme.labelSmall.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),
-                    ),
-                    
-                    const SizedBox(height: 24),
-                    
-                    // Action Buttons
-                    if (!_isFinalized) ...[
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          onPressed: _finalizeDocument,
-                          style: AppTheme.primaryButtonStyle,
-                          icon: const Icon(Icons.lock_rounded),
-                          label: const Text('Confirm & Finalize'),
-                        ),
-                      ),
-                      
-                      const SizedBox(height: 16),
-                      
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _downloadDocument,
-                              style: AppTheme.outlineButtonStyle,
-                              icon: const Icon(Icons.download_rounded),
-                              label: const Text('Download PDF'),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _shareDocument,
-                              style: AppTheme.outlineButtonStyle,
-                              icon: const Icon(Icons.share_rounded),
-                              label: const Text('Share'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ] else ...[
-                      // Finalized state actions
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: _downloadDocument,
-                              style: AppTheme.primaryButtonStyle,
-                              icon: const Icon(Icons.download_rounded),
-                              label: const Text('Download PDF'),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _shareDocument,
-                              style: AppTheme.outlineButtonStyle,
-                              icon: const Icon(Icons.share_rounded),
-                              label: const Text('Share'),
-                            ),
-                          ),
-                        ],
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: _buildDocumentContent(),
                       ),
                     ],
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 24),
+                // Bottom padding so last content isn't hidden behind bottom bar
+                const SizedBox(height: 80),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
+      bottomNavigationBar: _buildBottomActions(),
     );
   }
 
@@ -272,20 +225,20 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
         // Document Body
         _buildDocumentSection(
           'This agreement is made on',
-          _getExtractedValue('DATE', 'the date specified below'),
+          _dateCtrl.text.isNotEmpty ? _dateCtrl.text : 'the date specified below',
           'between',
-          _getExtractedValue('PERSON', 'the person specified below'),
+          _personCtrl.text.isNotEmpty ? _personCtrl.text : 'the person specified below',
           'residing at',
-          _getExtractedValue('LOCATION', 'the address specified below'),
+          _locationCtrl.text.isNotEmpty ? _locationCtrl.text : 'the address specified below',
         ),
         
         const SizedBox(height: 24),
         
         _buildDocumentSection(
           'For the purpose of',
-          _getExtractedValue('EVENT', 'the purpose specified below'),
+          _purposeCtrl.text.isNotEmpty ? _purposeCtrl.text : 'the purpose specified below',
           'and in consideration of',
-          _getExtractedValue('MONEY', 'the amount specified below'),
+          _amountCtrl.text.isNotEmpty ? _amountCtrl.text : 'the amount specified below',
           'as agreed upon by both parties.',
         ),
         
@@ -461,13 +414,13 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Phone: ${_getExtractedValue('PHONE', 'Not specified')}',
+          'Phone: ${_phoneCtrl.text.isNotEmpty ? _phoneCtrl.text : 'Not specified'}',
           style: AppTheme.bodyMedium.copyWith(
             color: AppTheme.primaryTextColor,
           ),
         ),
         Text(
-          'Email: ${_getExtractedValue('EMAIL', 'Not specified')}',
+          'Email: ${_emailCtrl.text.isNotEmpty ? _emailCtrl.text : 'Not specified'}',
           style: AppTheme.bodyMedium.copyWith(
             color: AppTheme.primaryTextColor,
           ),
@@ -497,7 +450,7 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    _getExtractedValue('DATE', 'Date to be filled'),
+                    _dateCtrl.text.isNotEmpty ? _dateCtrl.text : 'Date to be filled',
                     style: AppTheme.bodyMedium.copyWith(
                       color: AppTheme.primaryTextColor,
                       fontWeight: FontWeight.w500,
@@ -599,31 +552,309 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     );
   }
 
-  void _downloadDocument() {
-    // TODO: Implement PDF download functionality
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Download functionality coming soon!'),
-        backgroundColor: AppTheme.infoColor,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+  Widget _buildBottomActions() {
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        decoration: BoxDecoration(
+          color: AppTheme.backgroundColor,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 8,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!_isFinalized) ...[
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _finalizeDocument,
+                  style: AppTheme.primaryButtonStyle,
+                  icon: const Icon(Icons.lock_rounded),
+                  label: const Text('Confirm & Finalize'),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            Row(
+              children: [
+                Expanded(
+                  child: _isFinalized
+                      ? ElevatedButton.icon(
+                          onPressed: _downloadDocument,
+                          style: AppTheme.primaryButtonStyle,
+                          icon: const Icon(Icons.download_rounded),
+                          label: const Text('Download PDF'),
+                        )
+                      : OutlinedButton.icon(
+                          onPressed: _downloadDocument,
+                          style: AppTheme.outlineButtonStyle,
+                          icon: const Icon(Icons.download_rounded),
+                          label: const Text('Download PDF'),
+                        ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _shareDocument,
+                    style: AppTheme.outlineButtonStyle,
+                    icon: const Icon(Icons.share_rounded),
+                    label: const Text('Share'),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 
-  void _shareDocument() {
-    // TODO: Implement share functionality
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Share functionality coming soon!'),
-        backgroundColor: AppTheme.infoColor,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+  Future<void> _downloadDocument() async {
+    try {
+      final bytes = await _generatePdfBytes();
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final tempDir = await getTemporaryDirectory();
+      final tempPath = '${tempDir.path}/Rental_Agreement_$timestamp.pdf';
+      final tempFile = File(tempPath);
+      await tempFile.writeAsBytes(bytes, flush: true);
+
+      final params = SaveFileDialogParams(
+        sourceFilePath: tempPath,
+        fileName: 'Rental_Agreement_$timestamp.pdf',
+      );
+      final savedPath = await FlutterFileDialog.saveFile(params: params);
+
+      if (!mounted) return;
+      if (savedPath != null && savedPath.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Saved PDF to: $savedPath'),
+            backgroundColor: AppTheme.successColor,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Save cancelled'),
+            backgroundColor: AppTheme.warningColor,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save PDF: $e'),
+          backgroundColor: AppTheme.errorColor,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
+      );
+    }
+  }
+
+  Future<void> _shareDocument() async {
+    try {
+      final bytes = await _generatePdfBytes();
+      final tempDir = await getTemporaryDirectory();
+      final path = '${tempDir.path}/Rental_Agreement.pdf';
+      final file = File(path);
+      await file.writeAsBytes(bytes, flush: true);
+      await Share.shareXFiles([XFile(path)], text: 'Rental Agreement');
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to share PDF: $e'),
+          backgroundColor: AppTheme.errorColor,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      );
+    }
+  }
+
+  // Editable fields section
+  Widget _buildEditableFields() {
+    return Container(
+      width: double.infinity,
+      decoration: AppTheme.cardDecoration,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Review & Edit Extracted Fields',
+            style: AppTheme.titleMedium.copyWith(
+              color: AppTheme.primaryTextColor,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _buildField('Agreement Date', _dateCtrl, hint: 'e.g., 10 Oct 2025')),
+              const SizedBox(width: 12),
+              Expanded(child: _buildField('Party Name', _personCtrl, hint: 'e.g., John Doe')),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _buildField('Address', _locationCtrl, hint: 'Full address'),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _buildField('Purpose', _purposeCtrl, hint: 'e.g., Residential Tenancy')),
+              const SizedBox(width: 12),
+              Expanded(child: _buildField('Rent / Consideration', _amountCtrl, hint: 'e.g., ₹25,000 per month')),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _buildField('Phone', _phoneCtrl, keyboardType: TextInputType.phone, hint: 'e.g., +91 98765 43210')),
+              const SizedBox(width: 12),
+              Expanded(child: _buildField('Email', _emailCtrl, keyboardType: TextInputType.emailAddress, hint: 'e.g., name@example.com')),
+            ],
+          ),
+        ],
       ),
     );
+  }
+
+  Widget _buildField(String label, TextEditingController controller, {TextInputType? keyboardType, String? hint}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTheme.labelMedium.copyWith(color: AppTheme.secondaryTextColor),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: controller,
+          keyboardType: keyboardType,
+          decoration: AppTheme.inputDecoration.copyWith(hintText: hint),
+          onChanged: (_) => setState(() {}),
+        ),
+      ],
+    );
+  }
+
+  // PDF generation
+  Future<Uint8List> _generatePdfBytes() async {
+    final pdf = pw.Document();
+
+    final primary = PdfColors.blue800;
+    final textColor = PdfColors.black;
+
+    final titleStyle = pw.TextStyle(
+      color: primary,
+      fontSize: 22,
+      fontWeight: pw.FontWeight.bold,
+    );
+    final sectionTitleStyle = pw.TextStyle(
+      color: primary,
+      fontSize: 14,
+      fontWeight: pw.FontWeight.bold,
+    );
+    final bodyStyle = pw.TextStyle(color: textColor, fontSize: 11, lineSpacing: 3);
+
+    final date = _dateCtrl.text;
+    final person = _personCtrl.text;
+    final address = _locationCtrl.text;
+    final purpose = _purposeCtrl.text;
+    final amount = _amountCtrl.text;
+    final phone = _phoneCtrl.text;
+    final email = _emailCtrl.text;
+
+    pw.Widget separator() => pw.Divider(color: PdfColors.grey);
+
+    pdf.addPage(
+      pw.MultiPage(
+        margin: const pw.EdgeInsets.all(24),
+        build: (context) => [
+          pw.Center(child: pw.Text('RENTAL AGREEMENT', style: titleStyle)),
+          pw.SizedBox(height: 6),
+          separator(),
+          pw.SizedBox(height: 8),
+
+          pw.Text('Agreement Details', style: sectionTitleStyle),
+          pw.SizedBox(height: 6),
+          pw.Bullet(text: 'Date: $date', style: bodyStyle),
+          pw.Bullet(text: 'Parties: $person', style: bodyStyle),
+          pw.Bullet(text: 'Address: $address', style: bodyStyle),
+          pw.Bullet(text: 'Purpose: $purpose', style: bodyStyle),
+          pw.Bullet(text: 'Rent/Consideration: $amount', style: bodyStyle),
+
+          pw.SizedBox(height: 16),
+          pw.Text('Terms & Conditions', style: sectionTitleStyle),
+          pw.SizedBox(height: 6),
+          pw.Paragraph(
+            text: '1. Duration: This agreement shall commence on the date of signing and continue for the duration mutually agreed by both parties.',
+            style: bodyStyle,
+          ),
+          pw.Paragraph(
+            text: '2. Rent & Payment: The tenant agrees to pay the rent on time as specified. Any delay may attract penalties as agreed in writing.',
+            style: bodyStyle,
+          ),
+          pw.Paragraph(
+            text: '3. Maintenance: The tenant shall keep the property in good condition and report damages promptly. Normal wear and tear is acceptable.',
+            style: bodyStyle,
+          ),
+          pw.Paragraph(
+            text: '4. Termination: Either party may terminate this agreement per the notice period specified in the mutual agreement.',
+            style: bodyStyle,
+          ),
+          pw.Paragraph(
+            text: '5. Contact: Phone: $phone  |  Email: $email',
+            style: bodyStyle,
+          ),
+
+          pw.SizedBox(height: 24),
+          pw.Text('Signatures', style: sectionTitleStyle),
+          pw.SizedBox(height: 12),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Expanded(
+                child: pw.Column(children: [
+                  pw.Container(height: 1, color: PdfColors.grey, margin: const pw.EdgeInsets.symmetric(vertical: 12)),
+                  pw.Text('Landlord/Owner', style: bodyStyle),
+                ]),
+              ),
+              pw.SizedBox(width: 24),
+              pw.Expanded(
+                child: pw.Column(children: [
+                  pw.Container(height: 1, color: PdfColors.grey, margin: const pw.EdgeInsets.symmetric(vertical: 12)),
+                  pw.Text('Tenant', style: bodyStyle),
+                ]),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return pdf.save();
   }
 }

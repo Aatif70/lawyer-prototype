@@ -1,6 +1,6 @@
 class ApiConstants {
   // Base URL - Update this with your actual API base URL
-  static const String baseUrl = 'https://975dc43d3d20.ngrok-free.app';
+  static const String baseUrl = 'https://629f2ee50161.ngrok-free.app';
   
   // API Endpoints
   static const String videoUpload = '/api/v1/video/upload';
@@ -9,7 +9,7 @@ class ApiConstants {
   
   // HTTP Headers
   static const Map<String, String> defaultHeaders = {
-    'Content-Type': 'application/json',
+    // Do not force JSON for all requests; let Dio set Content-Type for multipart
     'Accept': 'application/json',
   };
   

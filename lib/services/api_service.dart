@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:http_parser/http_parser.dart';
 import 'package:flutter/foundation.dart';
 import '../constants/api_constants.dart';
 import '../models/video_response.dart';
@@ -28,6 +29,7 @@ class ApiService {
   Future<VideoUploadResponse> uploadVideo({
     required File videoFile,
     required String description,
+    ProgressCallback? onSendProgress,
   }) async {
     try {
       String fileName = videoFile.path.split('/').last;
@@ -36,6 +38,7 @@ class ApiService {
         'file': await MultipartFile.fromFile(
           videoFile.path,
           filename: fileName,
+          contentType: MediaType('video', 'mp4'),
         ),
         'description': description,
       });
@@ -44,10 +47,10 @@ class ApiService {
         ApiConstants.videoUpload,
         data: formData,
         options: Options(
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
+          contentType: 'multipart/form-data',
+          // Let Dio set the correct boundary header automatically
         ),
+        onSendProgress: onSendProgress,
       );
 
       if (response.statusCode == 200) {

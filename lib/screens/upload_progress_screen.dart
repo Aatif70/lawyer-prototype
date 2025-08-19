@@ -87,24 +87,18 @@ class _UploadProgressScreenState extends State<UploadProgressScreen>
         _isUploading = true;
       });
 
-      // Simulate upload progress
-      for (int i = 0; i <= 100; i += 5) {
-        if (_isCancelled) return;
-        
-        await Future.delayed(const Duration(milliseconds: 100));
-        setState(() {
-          _uploadProgress = i / 100;
-        });
-      }
-
-      // Start actual upload
-      setState(() {
-        _currentStatus = 'Connecting to server...';
-      });
-
+      // Start actual upload with live progress
       final response = await _apiService.uploadVideo(
         videoFile: widget.videoFile,
         description: widget.description,
+        onSendProgress: (sent, total) {
+          if (total > 0 && mounted) {
+            setState(() {
+              _uploadProgress = sent / total;
+              _currentStatus = 'Uploading ${(100 * _uploadProgress).toStringAsFixed(0)}%...';
+            });
+          }
+        },
       );
 
       _jobId = response.jobId;

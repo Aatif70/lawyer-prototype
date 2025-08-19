@@ -85,7 +85,7 @@ class _VideoRecordingScreenState extends State<VideoRecordingScreen>
         // video recording to allow the platform to use the highest available frame rate.
         _cameraController = CameraController(
           selectedCamera,
-          ResolutionPreset.veryHigh,
+          ResolutionPreset.medium,
           enableAudio: true,
         );
         
@@ -484,17 +484,29 @@ class _VideoRecordingScreenState extends State<VideoRecordingScreen>
       );
     }
 
-    // Preserve the camera's native aspect ratio so the preview isn't squished
+    // Maintain correct portrait ratio and fill the container without stretching
+    // In portrait, the camera plugin reports a landscape aspect ratio (> 1),
+    // so we invert it to keep the preview upright.
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double aspect = _cameraController!.value.aspectRatio;
-        return Center(
-          child: AspectRatio(
-            aspectRatio: aspect,
+        if (!_cameraController!.value.isInitialized) {
+          return const SizedBox.shrink();
+        }
+
+        final double cameraAspect = _cameraController!.value.aspectRatio;
+        final double screenAspect = constraints.maxWidth / constraints.maxHeight;
+
+        double scale = cameraAspect / screenAspect;
+        if (scale < 1) scale = 1 / scale;
+
+        return Transform.scale(
+          scale: scale,
+          child: Center(
             child: CameraPreview(_cameraController!),
           ),
         );
       },
     );
+
   }
 }

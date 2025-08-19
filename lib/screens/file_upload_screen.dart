@@ -40,7 +40,7 @@ class _FileUploadScreenState extends State<FileUploadScreen> {
   Future<void> _pickVideo() async {
     try {
       FilePickerResult? result = await FilePicker.platform.pickFiles(
-        type: FileType.video,
+        type: FileType.custom,
         allowMultiple: false,
         allowedExtensions: ['mp4', 'avi', 'mov', 'mkv', 'wmv', 'flv'],
       );
@@ -179,22 +179,22 @@ class _FileUploadScreenState extends State<FileUploadScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Header
-                    Text(
-                      'Select your video',
-                      style: AppTheme.headlineLarge.copyWith(
-                        color: AppTheme.primaryTextColor,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    // Text(
+                    //   'Select your video',
+                    //   style: AppTheme.headlineLarge.copyWith(
+                    //     color: AppTheme.primaryTextColor,
+                    //     fontWeight: FontWeight.w700,
+                    //   ),
+                    // ),
                     
                     const SizedBox(height: 8),
                     
-                    Text(
-                      'Choose a video file from your device to upload and process',
-                      style: AppTheme.bodyLarge.copyWith(
-                        color: AppTheme.secondaryTextColor,
-                      ),
-                    ),
+                    // Text(
+                    //   'Choose a video file from your device to upload and process',
+                    //   style: AppTheme.bodyLarge.copyWith(
+                    //     color: AppTheme.secondaryTextColor,
+                    //   ),
+                    // ),
                     
                     const SizedBox(height: 32),
                     
